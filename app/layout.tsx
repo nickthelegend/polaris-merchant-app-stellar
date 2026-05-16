@@ -1,34 +1,31 @@
+// polaris-merchant-app/app/layout.tsx
+import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
 import './globals.css';
-import { Space_Grotesk, JetBrains_Mono } from 'next/font/google';
-import Providers from '@/components/Providers';
-import Header from '@/components/Header';
+import { WalletButton } from '@/components/WalletButton';
 
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-sans' });
-const jetBrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-});
+const inter = Inter({ subsets: ['latin'] });
 
-export const metadata = {
-  title: 'Polaris Protocol | Seamless Payment Integration',
-  description: 'Integrate crypto payments with one line of code.',
+export const metadata: Metadata = {
+  title: 'Polaris Merchant',
+  description: 'Polaris Protocol — Merchant Dashboard',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${spaceGrotesk.variable} ${jetBrainsMono.variable} bg-background text-foreground antialiased`}>
-        <div className="scanline" />
-        <Providers>
-          <Header />
-          <main className="pt-20">
-            {children}
-          </main>
-        </Providers>
+      <body className={inter.className}>
+        <nav className="fixed top-0 inset-x-0 z-50 flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/80 backdrop-blur-sm">
+          <div className="flex items-center gap-3">
+            <span className="text-lg font-bold bg-gradient-to-r from-indigo-400 to-emerald-400 bg-clip-text text-transparent">
+              Polaris Merchant
+            </span>
+          </div>
+          <WalletButton />
+        </nav>
+        <main className="pt-20">
+          {children}
+        </main>
       </body>
     </html>
   );

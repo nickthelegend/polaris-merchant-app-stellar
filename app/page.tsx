@@ -1,125 +1,140 @@
+// polaris-merchant-app/app/page.tsx
 'use client';
+import { useState, useEffect } from 'react';
+import { useStellarWallet } from '@/hooks/useStellarWallet';
+import { displayToUsdc, usdcToDisplay } from '@/lib/stellar/polaris-sdk';
+import type { Merchant } from '@/lib/stellar/polaris-sdk';
+import { WalletButton } from '@/components/WalletButton';
 
-import Link from 'next/link';
-import Image from 'next/image';
-import { ArrowRight, Code2, ShieldCheck, Zap, ShoppingBag } from 'lucide-react';
+const TOKEN = process.env.NEXT_PUBLIC_USDC_TOKEN!;
 
-export default function Home() {
+export default function MerchantHome() {
+  const { publicKey, isConnected, executeTransaction, sdk } = useStellarWallet();
+
+  const [merchant,    setMerchant]    = useState<Merchant | null>(null);
+  const [poolBalance, setPoolBalance] = useState<bigint>(0n);
+  const [loading,     setLoading]     = useState(false);
+  const [txStatus,    setTxStatus]    = useState('');
+
+  // Registration form
+  const [regName, setRegName] = useState('');
+
+  // Bill form
+  const [billAmt,  setBillAmt]  = useState('');
+  const [lastBill, setLastBill] = useState<string>('');
+
+  // Load state on connect
+  useEffect(() => {
+    if (!publicKey) { setMerchant(null); return; }
+    setLoading(true);
+    Promise.all([
+      sdk.getMerchant(publicKey),
+      sdk.getPoolBalance(TOKEN),
+    ]).then(([m, bal]) => {
+      setMerchant(m);
+      setPoolBalance(bal);
+    }).finally(() => setLoading(false));
+  }, [publicKey, sdk]);
+
+  async function handleRegister() {
+    if (!publicKey || !regName.trim()) return;
+    setTxStatus('Building transaction...');
+    try {
+      const xdr = await sdk.buildRegisterMerchantTx(publicKey, regName.trim());
+      setTxStatus('Sign in Freighter...');
+      await executeTransaction(xdr);
+      setTxStatus('✅ Registered!');
+      const updated = await sdk.getMerchant(publicKey);
+      setMerchant(updated);
+    } catch (e: any) { setTxStatus(`❌ ${e.message}`); }
+  }
+
+  async function handleCreateBill() {
+    if (!publicKey || !billAmt) return;
+    const units = displayToUsdc(billAmt);
+    setTxStatus('Building bill...');
+    try {
+      const { xdr, salt } = await sdk.buildCreateBillTx(publicKey, units, TOKEN);
+      setTxStatus('Sign in Freighter...');
+      const txHash = await executeTransaction(xdr);
+      
+      // Calculate bill hash for the checkout URL
+      const billHash = sdk.calculateBillHash(publicKey, units, salt);
+      setLastBill(billHash);
+      
+      setTxStatus('✅ Bill created!');
+      setBillAmt('');
+    } catch (e: any) { setTxStatus(`❌ ${e.message}`); }
+  }
+
+  if (!isConnected) {
     return (
-        <div className="min-h-screen bg-background text-foreground selection:bg-primary/30 selection:text-white font-display overflow-x-hidden grid-bg">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4">
+        <h1 className="text-3xl font-bold">Polaris Merchant Dashboard</h1>
+        <p className="text-gray-400">Connect your Freighter wallet to manage your store</p>
+        <WalletButton />
+      </div>
+    );
+  }
 
-            {/* Hero Section */}
-            <section className="relative pt-32 pb-40 px-6 glow-bg">
-                <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-                <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/2 pointer-events-none" />
-
-                <div className="max-w-4xl mx-auto text-center relative z-10">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/20 bg-primary/5 text-primary text-[10px] font-bold uppercase tracking-[0.2em] mb-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-                        <Zap className="w-3 h-3" />
-                        Polaris Protocol v1.0
-                    </div>
-
-                    <div className="flex justify-center mb-10 animate-in fade-in slide-in-from-bottom-6 duration-1000">
-                        <Image
-                            src="/logo.png"
-                            alt="Polaris Logo"
-                            width={600}
-                            height={150}
-                            className="w-full max-w-[500px] h-auto"
-                            priority
-                        />
-                    </div>
-
-                    <p className="text-lg text-white/50 max-w-2xl mx-auto mb-10 leading-relaxed animate-in fade-in slide-in-from-bottom-8 duration-1000 delay-100 font-medium">
-                        The complete payment stack for web3 developers. Integrate decentralized payments,
-                        generate bills, and settle on-chain instantly on Ethereum Sepolia.
-                    </p>
-
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-in fade-in slide-in-from-bottom-10 duration-1000 delay-200">
-                        <Link
-                            href="/dashboard"
-                            className="bg-primary text-black font-black px-10 py-5 rounded-xl hover:scale-105 transition-all active:scale-95 flex items-center gap-2 w-full sm:w-auto justify-center uppercase tracking-tighter shadow-[0_8px_30px_rgba(166,242,74,0.3)]"
-                        >
-                            Developer Portal <ArrowRight className="w-4 h-4" />
-                        </Link>
-                        <Link
-                            href="/shop"
-                            className="bg-white/5 border border-white/10 text-white font-bold px-10 py-5 rounded-xl hover:bg-white/10 transition-all active:scale-95 flex items-center gap-2 w-full sm:w-auto justify-center uppercase tracking-tighter"
-                        >
-                            <ShoppingBag className="w-4 h-4" /> Live Demo
-                        </Link>
-                    </div>
-                </div>
-            </section>
-
-            {/* Features Grid */}
-            <section className="border-t border-white/5 py-24 bg-black/20">
-                <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
-                    <FeatureCard
-                        icon={<Code2 className="w-6 h-6 text-primary" />}
-                        title="Dev-First SDK"
-                        description="Drop-in React components. Type-safe APIs. Built for the modern stack."
-                    />
-                    <FeatureCard
-                        icon={<ShieldCheck className="w-6 h-6 text-primary" />}
-                        title="Non-Custodial"
-                        description="Funds settle directly to your smart contract. You own the private keys."
-                    />
-                    <FeatureCard
-                        icon={<Zap className="w-6 h-6 text-primary" />}
-                        title="Instant Sync"
-                        description="Powered by Ethereum Sepolia for secure and transparent settlements."
-                    />
-                </div>
-            </section>
-
-            {/* Code Snippet */}
-            <section className="py-24 px-6 relative">
-                <div className="absolute inset-0 bg-primary/2 h-full w-full pointer-events-none" />
-                <div className="max-w-4xl mx-auto relative z-10">
-                    <div className="text-center mb-12">
-                        <h2 className="text-4xl font-black uppercase italic tracking-tighter mb-4">Integration is Simple</h2>
-                        <p className="text-white/40 font-medium">Just import the component and pass your API credentials.</p>
-                    </div>
-
-                    <div className="bg-[#0d1117] border border-primary/20 rounded-2xl p-6 md:p-10 shadow-3xl relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 px-4 py-2 bg-primary/10 text-primary text-[10px] uppercase tracking-widest font-bold rounded-bl-xl border-b border-l border-primary/20">
-                            React / Next.js
-                        </div>
-                        <pre className="font-mono text-sm md:text-base text-primary/80 overflow-x-auto">
-                            <code>
-                                {`import { PayWithPolaris } from '@polaris/sdk';
-
-export function Checkout() {
   return (
-    <PayWithPolaris
-      apiKey="pk_live_..."
-      amount={49.99}
-      details="Subscription"
-    />
-  );
-}`}
-                            </code>
-                        </pre>
-                    </div>
-                </div>
-            </section>
+    <div className="max-w-2xl mx-auto px-4 py-8 space-y-6">
+      {/* Protocol Stats */}
+      <div className="rounded-xl border border-white/10 bg-white/5 p-6">
+        <h2 className="font-semibold mb-4 text-gray-300">Protocol Liquidity</h2>
+        <p className="text-3xl font-bold font-mono">{usdcToDisplay(poolBalance)} <span className="text-lg text-gray-400">USDC</span></p>
+      </div>
 
-            <footer className="border-t border-white/5 py-12 text-center text-white/20 text-[10px] uppercase tracking-[0.3em] font-bold">
-                <p>&copy; 2026 Polaris Protocol // Built on Ethereum Sepolia</p>
-            </footer>
+      {!merchant ? (
+        /* Registration */
+        <div className="rounded-xl border border-white/10 bg-white/5 p-6 space-y-4">
+          <h2 className="font-semibold">Register your store</h2>
+          <div className="flex gap-3">
+            <input value={regName} onChange={e => setRegName(e.target.value)}
+              placeholder="Store name"
+              className="flex-1 bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-500" />
+            <button onClick={handleRegister} disabled={loading || !regName.trim()}
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-medium">
+              Register
+            </button>
+          </div>
+          {txStatus && <p className="text-sm text-gray-400">{txStatus}</p>}
         </div>
-    );
-}
-
-function FeatureCard({ icon, title, description }: { icon: React.ReactNode, title: string, description: string }) {
-    return (
-        <div className="p-8 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-primary/30 transition-all group hover:-translate-y-1">
-            <div className="w-12 h-12 rounded-xl bg-primary/5 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:bg-primary/10 transition-all">
-                {icon}
+      ) : (
+        <>
+          {/* Merchant Profile */}
+          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-6">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-semibold">{merchant.name}</h2>
+              <span className={`px-2 py-0.5 rounded text-xs ${merchant.active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                {merchant.active ? 'Active' : 'Inactive'}
+              </span>
             </div>
-            <h3 className="text-xl font-black uppercase italic mb-3 group-hover:text-primary transition-colors">{title}</h3>
-            <p className="text-white/40 leading-relaxed text-sm font-medium">{description}</p>
-        </div>
-    );
+            <p className="text-sm text-gray-400">Total received: <span className="text-white font-mono">{usdcToDisplay(merchant.totalReceived)} USDC</span></p>
+          </div>
+
+          {/* Create Bill */}
+          <div className="rounded-xl border border-white/10 bg-white/5 p-6 space-y-4">
+            <h2 className="font-semibold">Create Payment Bill</h2>
+            <div className="flex gap-3">
+              <input type="number" value={billAmt} onChange={e => setBillAmt(e.target.value)}
+                placeholder="Amount USDC (e.g. 250)"
+                className="flex-1 bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-500" />
+              <button onClick={handleCreateBill} disabled={!billAmt}
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-medium">
+                Create Bill
+              </button>
+            </div>
+            {txStatus && <p className="text-sm text-gray-400">{txStatus}</p>}
+            {lastBill && (
+              <div className="p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/20 space-y-1">
+                <p className="text-xs text-gray-400">Share this PayEase link with your customer:</p>
+                <p className="text-xs font-mono text-indigo-400 break-all">{process.env.NEXT_PUBLIC_SHOPPING_APP_URL ?? 'http://localhost:3001'}/pay/{lastBill}</p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
